@@ -7,7 +7,7 @@ export function setConfig(options: NavigatorOptions = {}): void {
 		ssr = typeof window === 'undefined',
 		dev = false,
 		prefetch = false,
-		styles = true,
+		styles = false,
 		fetch: fetchCallback,
 	} = options;
 

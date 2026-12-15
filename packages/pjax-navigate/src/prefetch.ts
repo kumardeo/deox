@@ -356,7 +356,8 @@ function onPageLoad(callback: () => void): void {
 		callback();
 	});
 
-	// Watch for dynamically added anchors
+	// Watch for dynamically added anchors. Observe the root element rather than `document.body`:
+	// every navigation replaces the body, which would leave the observer watching a detached one.
 	new MutationObserver((mutations) => {
 		for (const mutation of mutations) {
 			for (const node of mutation.addedNodes) {
@@ -369,7 +370,7 @@ function onPageLoad(callback: () => void): void {
 				}
 			}
 		}
-	}).observe(document.body, { childList: true, subtree: true });
+	}).observe(document.documentElement, { childList: true, subtree: true });
 }
 
 /**
