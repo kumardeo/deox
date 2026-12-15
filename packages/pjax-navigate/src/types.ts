@@ -1,3 +1,7 @@
+import type { PrefetchStrategy } from './constants';
+
+export type { PrefetchStrategy };
+
 export type Fallback = 'none' | 'animate' | 'swap';
 export type Direction = 'forward' | 'back';
 export type NavigationTypeString = 'push' | 'replace' | 'traverse';
@@ -36,7 +40,7 @@ export interface HistoryState {
 	scrollY: number;
 }
 
-export interface PrefetchOptions {
+export interface PrefetchUrlOptions {
 	/**
 	 * Should prefetch even on data saver mode or slow connection. (default `false`)
 	 */
@@ -44,7 +48,7 @@ export interface PrefetchOptions {
 	/**
 	 * A string providing a hint to the browser as to how eagerly it should prefetch/prerender link
 	 * targets in order to balance performance advantages against resource overheads. (default `immediate`)
-	 * Only works if `clientPrerender` is enabled and browser supports Speculation Rules API.
+	 * Only works if `prerender` is enabled and browser supports Speculation Rules API.
 	 * The browser takes this hint into consideration along with its own heuristics, so it may select a link
 	 * that the author has hinted as less eager than another, if the less eager candidate is considered a better choice.
 	 *
@@ -53,25 +57,70 @@ export interface PrefetchOptions {
 	eagerness?: 'immediate' | 'eager' | 'moderate' | 'conservative';
 }
 
-export interface FetchOptions extends RequestInit {
-	trigger: 'prefetch' | null;
+export interface PrefetchConfig {
+	/**
+	 * Prefetch all links on the page, not only the ones with `data-pjax-prefetch`. (default `true`)
+	 */
+	all?: boolean;
+	/**
+	 * The strategy used for links without an explicit `data-pjax-prefetch` value. (default `hover`)
+	 */
+	strategy?: PrefetchStrategy;
+	/**
+	 * Prerender pages with the Speculation Rules API instead of only prefetching them,
+	 * in browsers that support it. (default `false`)
+	 */
+	prerender?: boolean;
 }
 
-export interface NavigatorOptions {
+/**
+ * What started a navigation request:
+ * - `link`: a click on a link (`<a>`, SVG `<a>` or `<area>`)
+ * - `form`: a form submission (GET or POST, see `init.method`)
+ * - `history`: a back or forward navigation
+ * - `api`: a `navigate()` call without a link or form as `sourceElement`
+ */
+export type NavigationSource = 'link' | 'form' | 'history' | 'api';
+
+export interface PrefetchFetchContext {
+	trigger: 'prefetch';
+}
+
+export interface NavigationFetchContext {
+	trigger: 'navigation';
+	source: NavigationSource;
+	navigationType: NavigationTypeString;
+	direction: Direction | string;
+	sourceElement: Element | undefined;
+	info: unknown;
+}
+
+/**
+ * Describes a request made through the `fetch` option.
+ * Narrow it with `context.trigger`.
+ */
+export type FetchContext = PrefetchFetchContext | NavigationFetchContext;
+
+export interface InitializeNavigatorOptions {
 	ssr?: boolean;
 	dev?: boolean;
-	prefetch?: boolean;
-	styles?: boolean;
-	fetch?: (url: URL, options: FetchOptions) => Promise<Response>;
+	prefetch?: boolean | PrefetchConfig;
+	devStyles?: boolean;
+	fetch?: (
+		url: URL,
+		init: RequestInit,
+		context: FetchContext,
+	) => Promise<Response>;
 }
 
 export interface NavigatorConfig {
 	isBrowser: boolean;
 	isDev: boolean;
-	collectClientStyles: boolean;
-	prefetchEnabled: boolean;
-	fetchCallback: (
+	collectDevStyles: boolean;
+	prefetchConfig: PrefetchConfig | null;
+	fetchPage: (
 		url: string | URL,
-		options?: Partial<FetchOptions>,
+		init: RequestInit,
+		context: FetchContext,
 	) => Promise<Response>;
 }
