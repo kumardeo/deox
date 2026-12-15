@@ -130,12 +130,14 @@ import {
   prefetch,
   supportsViewTransitions,
   transitionEnabledOnThisPage,
+  VERSION,
 } from "pjax-navigate";
 
 supportsViewTransitions(); // whether the browser supports the View Transitions API
 transitionEnabledOnThisPage(); // whether the page has the `pjax:enabled` meta tag
 getFallback(); // the page's `pjax:fallback` value: "animate" (default), "swap" or "none"
 prefetch("/about"); // prefetch a URL (see "Prefetching")
+VERSION; // the package version, e.g. "1.2.3"
 ```
 
 ## Attributes
