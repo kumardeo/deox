@@ -303,7 +303,7 @@ function preloadStyleLinks(newDocument: Document): Promise<void>[] {
 			href &&
 			// Do not preload links that are already on the page.
 			!document.querySelector(
-				`link[rel=stylesheet][href="${href}"]${persistId ? `, [${PERSIST_ATTR}="${persistId}"]` : ''}`,
+				`link[rel=stylesheet][href="${CSS.escape(href)}"]${persistId ? `, [${PERSIST_ATTR}="${CSS.escape(persistId)}"]` : ''}`,
 			)
 		) {
 			const link = document.createElement('link');
@@ -853,7 +853,9 @@ async function prepareForClientOnlyStyles(
 			const id = style.getAttribute(VITE_DEV_ID_ATTR);
 			if (
 				id &&
-				!newDocument.head.querySelector(`style[${VITE_DEV_ID_ATTR}="${id}"]`)
+				!newDocument.head.querySelector(
+					`style[${VITE_DEV_ID_ATTR}="${CSS.escape(id)}"]`,
+				)
 			) {
 				newDocument.head.appendChild(style.cloneNode(true));
 			}
@@ -863,7 +865,10 @@ async function prepareForClientOnlyStyles(
 		// Copy required styles to the new document id they are from hydration
 		for (const style of nextHead.querySelectorAll('style[id^="svelte-"]')) {
 			const id = style.getAttribute('id');
-			if (id && !newDocument.head.querySelector(`style[id="${id}"]`)) {
+			if (
+				id &&
+				!newDocument.head.querySelector(`style[id="${CSS.escape(id)}"]`)
+			) {
 				newDocument.head.appendChild(style.cloneNode(true));
 			}
 		}
