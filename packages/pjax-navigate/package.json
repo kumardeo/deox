@@ -47,20 +47,27 @@
     "dist"
   ],
   "sideEffects": [
-    "./dist/pjax-navigate.min.js"
+    "./dist/index.iife.js",
+    "./dist/transitions.iife.js",
+    "./dist/transitions.css"
   ],
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "unpkg": "./dist/pjax-navigate.min.js",
-  "jsdelivr": "./dist/pjax-navigate.min.js",
+  "unpkg": "./dist/index.iife.js",
+  "jsdelivr": "./dist/index.iife.js",
   "exports": {
     "./package.json": "./package.json",
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./transitions": {
+      "types": "./dist/transitions/index.d.ts",
+      "import": "./dist/transitions/index.js"
+    },
+    "./transitions.css": "./dist/transitions.css"
   },
   "devDependencies": {
     "tsdown": "catalog:"
