@@ -59,14 +59,13 @@ initializeNavigator({
   ssr: false,
   // Enables dev-only behaviour: debug logs, Vite / Vue / Svelte dev style handling.
   dev: false,
-  // Enables link prefetching (see "Prefetching").
+  // Enables link prefetching: `true` or an object (see "Prefetching").
   prefetch: false,
   // In dev mode, collect client-only styles of the next page before swapping.
   // This loads the next page in a hidden iframe (skipped for form submissions).
-  styles: false,
-  // Custom fetch used for navigations and prefetching.
-  // `trigger` is `"prefetch"` for prefetch requests, otherwise `null`.
-  fetch: (url, { trigger, ...init }) => fetch(url, init),
+  devStyles: false,
+  // Custom fetch used for navigations and prefetching (see "Custom fetch").
+  fetch: (url, init, context) => fetch(url, init),
 });
 ```
 
@@ -79,6 +78,52 @@ initializeNavigator({
 | `info`          | `any`                               | Arbitrary data passed to the navigation events.             |
 | `formData`      | `FormData`                          | Sends a `POST` request with this body.                      |
 | `sourceElement` | `Element`                           | The element that triggered the navigation.                  |
+
+### Custom fetch
+
+The `fetch` option receives the URL, the `RequestInit` to pass on, and a `context` describing the request. Check `context.trigger` first:
+
+| `trigger`      | Other `context` fields                                               |
+| -------------- | -------------------------------------------------------------------- |
+| `"prefetch"`   | —                                                                    |
+| `"navigation"` | `source`, `navigationType`, `direction`, `sourceElement`, `info`     |
+
+For navigations, `source` says what started it:
+
+- `"link"` — a click on a link
+- `"form"` — a form submission (`init.method` is `"POST"` for POST forms)
+- `"history"` — a back or forward navigation
+- `"api"` — a `navigate()` call without a link or form as `sourceElement`
+
+```ts
+initializeNavigator({
+  fetch: (url, init, context) => {
+    const headers = new Headers(init.headers);
+    if (context.trigger === "navigation") {
+      headers.set("X-PJAX-Source", context.source);
+    }
+    return fetch(url, { ...init, headers });
+  },
+});
+```
+
+Most prefetches don't go through `fetch`: they use `<link rel="prefetch">` or, with `prerender`, speculation rules, which the browser requests itself. `fetch` is only called for prefetches in browsers without `<link rel="prefetch">` support, such as Safari.
+
+### Helpers
+
+```ts
+import {
+  getFallback,
+  prefetch,
+  supportsViewTransitions,
+  transitionEnabledOnThisPage,
+} from "pjax-navigate";
+
+supportsViewTransitions(); // whether the browser supports the View Transitions API
+transitionEnabledOnThisPage(); // whether the page has the `pjax:enabled` meta tag
+getFallback(); // the page's `pjax:fallback` value: "animate" (default), "swap" or "none"
+prefetch("/about"); // prefetch a URL (see "Prefetching")
+```
 
 ## Attributes
 
@@ -177,6 +222,35 @@ With `prefetch: true`, all `<a>` links are prefetched on `hover`. Use `data-pjax
 <!-- load -->
 <a href="/pricing" data-pjax-prefetch="load">Pricing</a>
 ```
+
+Pass an object instead of `true` to configure prefetching:
+
+```ts
+initializeNavigator({
+  prefetch: {
+    // Prefetch all links, not only the ones with `data-pjax-prefetch`. Defaults to `true`.
+    all: true,
+    // Strategy for links without an explicit `data-pjax-prefetch` value. Defaults to `"hover"`.
+    strategy: "hover",
+    // Prerender pages with the Speculation Rules API in browsers that support it. Defaults to `false`.
+    prerender: false,
+  },
+});
+```
+
+Prefetch a URL from code, for example before navigating to it:
+
+```ts
+import { prefetch } from "pjax-navigate";
+
+prefetch("/about");
+// prefetch even on data saver or slow connections
+prefetch("/about", { ignoreSlowConnection: true });
+// with `prerender`, a hint for how eagerly the browser should prerender
+prefetch("/about", { eagerness: "moderate" });
+```
+
+`prefetch()` works without the `prefetch` option, but needs `initializeNavigator()` to have been called.
 
 Prefetching is skipped when offline, for cross-origin URLs and for the current page. On data saver or 2G connections, links are only prefetched on `tap`.
 

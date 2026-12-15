@@ -15,19 +15,32 @@ export {
 	TransitionBeforeSwapEvent,
 } from './events';
 
-export { initializeNavigator, navigate } from './navigator';
+export {
+	getFallback,
+	initializeNavigator,
+	navigate,
+	supportsViewTransitions,
+	transitionEnabledOnThisPage,
+} from './navigator';
+
+export { prefetch } from './prefetch';
 
 export { swapFunctions } from './swap';
 
 export type {
 	Direction,
 	Fallback,
+	FetchContext,
 	HistoryState,
+	InitializeNavigatorOptions,
 	NavigateOptions,
-	Navigation,
+	NavigationFetchContext,
+	NavigationSource,
 	NavigationTypeString,
-	NavigatorOptions,
-	Transition,
+	PrefetchConfig,
+	PrefetchFetchContext,
+	PrefetchStrategy,
+	PrefetchUrlOptions,
 } from './types';
 
 type ToEventMap<E extends [string, Event][]> = {

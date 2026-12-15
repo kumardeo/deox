@@ -1,27 +1,29 @@
-import type { NavigatorConfig, NavigatorOptions } from './types';
+import type { InitializeNavigatorOptions, NavigatorConfig } from './types';
 
 let config: NavigatorConfig | undefined;
 
-export function setConfig(options: NavigatorOptions = {}): void {
+export function setConfig(options: InitializeNavigatorOptions = {}): void {
 	const {
 		ssr = typeof window === 'undefined',
 		dev = false,
 		prefetch = false,
-		styles = false,
-		fetch: fetchCallback,
+		devStyles = false,
+		fetch: customFetch,
 	} = options;
 
 	config = {
 		isBrowser: ssr === false,
 		isDev: dev === true,
-		collectClientStyles: styles,
-		prefetchEnabled: prefetch === true,
-		fetchCallback: async (url, { trigger = null, ...init } = {}) => {
-			if (typeof fetchCallback === 'function') {
-				return fetchCallback(url instanceof URL ? url : new URL(url), {
-					...init,
-					trigger,
-				});
+		collectDevStyles: devStyles,
+		prefetchConfig:
+			prefetch === true ? {} : typeof prefetch === 'object' ? prefetch : null,
+		fetchPage: async (url, init, context) => {
+			if (typeof customFetch === 'function') {
+				return customFetch(
+					url instanceof URL ? url : new URL(url, location.href),
+					init,
+					context,
+				);
 			}
 			return fetch(url, init);
 		},

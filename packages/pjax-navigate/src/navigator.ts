@@ -24,10 +24,12 @@ import { detectScriptExecuted, isExecutableScript } from './swap';
 import type {
 	Direction,
 	Fallback,
+	FetchContext,
 	HistoryState,
+	InitializeNavigatorOptions,
 	NavigateOptions,
 	Navigation,
-	NavigatorOptions,
+	NavigationSource,
 	Transition,
 } from './types';
 
@@ -93,19 +95,38 @@ let navigateOnServerWarned = false;
 
 let parser: DOMParser;
 
-function supportsViewTransitions(): boolean {
-	const { isBrowser } = getConfig();
-	return isBrowser && !!document.startViewTransition;
+/**
+ * Whether the code runs in a browser. Falls back to detecting the environment when the
+ * navigator is not initialized, so the exported helpers below can be used before that.
+ */
+function inBrowser(): boolean {
+	return hasConfig()
+		? getConfig().isBrowser
+		: typeof window !== 'undefined' && typeof document !== 'undefined';
 }
 
-function transitionEnabledOnThisPage(): boolean {
-	const { isBrowser } = getConfig();
-	return isBrowser && !!document.querySelector(`meta[name="${ENABLED_META}"]`);
+/**
+ * Whether the browser supports the View Transitions API.
+ */
+export function supportsViewTransitions(): boolean {
+	return inBrowser() && !!document.startViewTransition;
 }
 
-function getTransitionFallbackFromThisPage(): Fallback {
-	const { isBrowser } = getConfig();
-	if (isBrowser) {
+/**
+ * Whether the current page opted in to soft navigation with the `pjax:enabled` meta tag.
+ */
+export function transitionEnabledOnThisPage(): boolean {
+	return (
+		inBrowser() && !!document.querySelector(`meta[name="${ENABLED_META}"]`)
+	);
+}
+
+/**
+ * The fallback of the current page for browsers without the View Transitions API,
+ * set with the `pjax:fallback` meta tag. Defaults to `animate`.
+ */
+export function getFallback(): Fallback {
+	if (inBrowser()) {
 		const el = document.querySelector(`meta[name="${FALLBACK_META}"]`);
 		if (el) {
 			return el.getAttribute('content') as Fallback;
@@ -147,20 +168,56 @@ function announce(): void {
 }
 
 /**
+ * Determines what started a navigation, for the `fetch` option's context.
+ */
+function getNavigationSource(
+	event: TransitionBeforePreparationEvent,
+): NavigationSource {
+	if (event.navigationType === 'traverse') {
+		return 'history';
+	}
+
+	const el = event.sourceElement;
+
+	if (
+		event.formData ||
+		el instanceof HTMLFormElement ||
+		// submit buttons and inputs, see `submitter` in `initTriggers()`
+		(el &&
+			'form' in el &&
+			el.form instanceof HTMLFormElement &&
+			(el instanceof HTMLButtonElement || el instanceof HTMLInputElement))
+	) {
+		return 'form';
+	}
+
+	if (
+		el instanceof HTMLAnchorElement ||
+		el instanceof HTMLAreaElement ||
+		el instanceof SVGAElement
+	) {
+		return 'link';
+	}
+
+	return 'api';
+}
+
+/**
  * Returns the contents of the page or null if the router can't deal with it.
  */
 async function fetchHTML(
 	url: string,
-	init?: RequestInit,
+	init: RequestInit,
+	context: FetchContext,
 ): Promise<null | {
 	html: string;
 	redirected?: string;
 	mediaType: DOMParserSupportedType;
 }> {
-	const { fetchCallback } = getConfig();
+	const { fetchPage } = getConfig();
 
 	try {
-		const res = await fetchCallback(url, init);
+		const res = await fetchPage(url, init, context);
 
 		const contentType = res.headers.get('content-type') ?? '';
 		// drop potential charset (+ other name/value pairs) as parser needs the mediaType
@@ -455,7 +512,7 @@ async function transition(
 	historyState?: HistoryState,
 	hasUAVisualTransition = false,
 ): Promise<void> {
-	const { isDev, collectClientStyles } = getConfig();
+	const { isDev, collectDevStyles } = getConfig();
 
 	// The most recent navigation always has precedence
 	// Yes, there can be several navigation instances as the user can click links
@@ -562,7 +619,14 @@ async function transition(
 					: preparationEvent.formData;
 		}
 
-		const response = await fetchHTML(href, init);
+		const response = await fetchHTML(href, init, {
+			trigger: 'navigation',
+			source: getNavigationSource(preparationEvent),
+			navigationType: preparationEvent.navigationType,
+			direction: preparationEvent.direction,
+			sourceElement: preparationEvent.sourceElement,
+			info: preparationEvent.info,
+		});
 		// If there is a problem fetching the new page, just do an MPA navigation to it.
 		if (response === null) {
 			preparationEvent.preventDefault();
@@ -621,7 +685,7 @@ async function transition(
 		// which would repeat the side effects of a form submission, so skip it for those.
 		if (
 			isDev &&
-			collectClientStyles &&
+			collectDevStyles &&
 			!preparationEvent.formData &&
 			!preparationEvent.signal.aborted
 		) {
@@ -686,7 +750,7 @@ async function transition(
 				options,
 				currentTransition,
 				historyState,
-				hasUAVisualTransition ? 'swap' : getTransitionFallbackFromThisPage(),
+				hasUAVisualTransition ? 'swap' : getFallback(),
 			);
 			return undefined;
 		})();
@@ -902,7 +966,9 @@ function onPopState(event: PopStateEvent): void {
 	);
 }
 
-export function initializeNavigator(options: NavigatorOptions = {}): void {
+export function initializeNavigator(
+	options: InitializeNavigatorOptions = {},
+): void {
 	if (hasConfig()) {
 		console.warn(
 			'[pjax-navigate]',
@@ -913,7 +979,7 @@ export function initializeNavigator(options: NavigatorOptions = {}): void {
 
 	setConfig(options);
 
-	const { isBrowser, isDev, prefetchEnabled } = getConfig();
+	const { isBrowser, isDev, prefetchConfig } = getConfig();
 
 	if (!isBrowser) {
 		return;
@@ -957,10 +1023,7 @@ export function initializeNavigator(options: NavigatorOptions = {}): void {
 	}
 	onRouterEntry = history.state !== null;
 
-	if (
-		supportsViewTransitions() ||
-		getTransitionFallbackFromThisPage() !== 'none'
-	) {
+	if (supportsViewTransitions() || getFallback() !== 'none') {
 		if (isDev && window.matchMedia('(prefers-reduced-motion)').matches) {
 			console.warn(
 				'[pjax-navigate]: All view transition animations, including fallback animation, are disabled as this device has the prefer-reduced-motion setting enabled.',
@@ -1031,8 +1094,12 @@ export function initializeNavigator(options: NavigatorOptions = {}): void {
 
 		initTriggers();
 
-		if (prefetchEnabled) {
-			initPrefetch({ prefetchAll: true });
+		if (prefetchConfig) {
+			initPrefetch({
+				...prefetchConfig,
+				// Like Astro with the ClientRouter, prefetch all links unless configured otherwise
+				all: prefetchConfig.all ?? true,
+			});
 		}
 	}
 

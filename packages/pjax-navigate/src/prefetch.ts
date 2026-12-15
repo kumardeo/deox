@@ -1,6 +1,6 @@
-import { getConfig } from './config';
+import { getConfig, hasConfig } from './config';
 import { PAGE_LOAD_EVENT, PREFETCH_ATTR } from './constants';
-import type { PrefetchOptions } from './types';
+import type { PrefetchConfig, PrefetchUrlOptions } from './types';
 
 // Track prefetched URLs so we don't prefetch twice
 const prefetchedUrls = new Set<string>();
@@ -27,18 +27,12 @@ function debug(phase: string, message: string): void {
 	}
 }
 
-interface InitPrefetchOptions {
-	defaultStrategy?: string;
-	prefetchAll?: boolean;
-	clientPrerender?: boolean;
-}
-
 /**
  * Initialize the prefetch script, only works once.
  *
  * @param defaultOpts Default options for prefetching if not already set by the user config.
  */
-export function initPrefetch(defaultOpts?: InitPrefetchOptions): void {
+export function initPrefetch(defaultOpts?: PrefetchConfig): void {
 	const { isBrowser } = getConfig();
 
 	if (!isBrowser) {
@@ -55,9 +49,9 @@ export function initPrefetch(defaultOpts?: InitPrefetchOptions): void {
 	debug('prefetch', 'Initializing prefetch script');
 
 	// Fallback default values if not set by user config
-	prefetchAll ??= defaultOpts?.prefetchAll ?? false;
-	defaultStrategy ??= defaultOpts?.defaultStrategy ?? 'hover';
-	clientPrerender ??= defaultOpts?.clientPrerender ?? false;
+	prefetchAll ??= defaultOpts?.all ?? false;
+	defaultStrategy ??= defaultOpts?.strategy ?? 'hover';
+	clientPrerender ??= defaultOpts?.prerender ?? false;
 
 	// In the future, perhaps we can enable treeshaking specific unused strategies
 	initTapStrategy();
@@ -225,8 +219,20 @@ function initLoadStrategy(): void {
  *   - The URL has not already been prefetched
  * @param opts Additional options for prefetching.
  */
-function prefetch($url: string, opts?: PrefetchOptions): void {
-	const { fetchCallback } = getConfig();
+export function prefetch($url: string, opts?: PrefetchUrlOptions): void {
+	if (!hasConfig()) {
+		console.warn(
+			'[pjax-navigate]',
+			'prefetch() was called before initialization. Make sure initializeNavigator() has been called before using any navigator API.',
+		);
+		return;
+	}
+
+	const { isBrowser, fetchPage } = getConfig();
+
+	if (!isBrowser) {
+		return;
+	}
 
 	// Remove url hash to avoid prefetching the same URL multiple times
 	const url = $url.replace(/#.*/, '');
@@ -260,7 +266,7 @@ function prefetch($url: string, opts?: PrefetchOptions): void {
 
 		// A prefetch is a best-effort hint, so swallow network failures — otherwise a flaky
 		// connection surfaces an unhandled rejection to the page's global error handlers.
-		fetchCallback(url, { priority: 'low', trigger: 'prefetch' }).catch(
+		fetchPage(url, { priority: 'low' }, { trigger: 'prefetch' }).catch(
 			() => {},
 		);
 	}
@@ -386,7 +392,7 @@ function onPageLoad(callback: () => void): void {
  */
 function appendSpeculationRules(
 	url: string,
-	eagerness: PrefetchOptions['eagerness'],
+	eagerness: PrefetchUrlOptions['eagerness'],
 ): void {
 	const script = document.createElement('script');
 	script.type = 'speculationrules';
