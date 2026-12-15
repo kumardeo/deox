@@ -101,11 +101,39 @@ export interface NavigationFetchContext {
  */
 export type FetchContext = PrefetchFetchContext | NavigationFetchContext;
 
+/**
+ * Dev mode, created with `dev()` from `pjax-navigate/dev`. Its members are internal and may
+ * change in any release.
+ */
+export interface NavigatorDev {
+	/** @internal Called once when the navigator starts. */
+	init(): void;
+	/** @internal Logs a debug message. */
+	debug(phase: string, message: string): void;
+	/** @internal Prepares the new document before the swap. Not called for form submissions. */
+	prepare(newDocument: Document, to: URL, signal: AbortSignal): Promise<void>;
+	/**
+	 * @internal Returns the element of the new head that replaces `el`, `null` for none,
+	 * or `undefined` to let the navigator decide.
+	 */
+	persistedHeadElement(
+		el: Element,
+		newDoc: Document,
+	): Element | null | undefined;
+	/** @internal Called before an element is removed from the head. */
+	headElementRemoved(el: Element): void;
+	/** @internal Adds a new element to the head. Returns `false` to let the navigator add it. */
+	appendHeadElement(el: Element): boolean;
+}
+
 export interface InitializeNavigatorOptions {
 	ssr?: boolean;
-	dev?: boolean;
+	/**
+	 * Dev mode, created with `dev()` from `pjax-navigate/dev`. Leave it out in production, so
+	 * `pjax-navigate/dev` is not bundled.
+	 */
+	dev?: NavigatorDev;
 	prefetch?: boolean | PrefetchConfig;
-	devStyles?: boolean;
 	fetch?: (
 		url: URL,
 		init: RequestInit,
@@ -115,8 +143,7 @@ export interface InitializeNavigatorOptions {
 
 export interface NavigatorConfig {
 	isBrowser: boolean;
-	isDev: boolean;
-	collectDevStyles: boolean;
+	dev: NavigatorDev | undefined;
 	prefetchConfig: PrefetchConfig | null;
 	fetchPage: (
 		url: string | URL,

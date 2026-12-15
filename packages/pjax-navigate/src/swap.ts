@@ -5,7 +5,6 @@ import {
 	FALLBACK_ATTR,
 	PERSIST_ATTR,
 	RERUN_ATTR,
-	VITE_DEV_ID_ATTR,
 } from './constants';
 import type { SavedFocus } from './types';
 
@@ -84,58 +83,6 @@ function deselectScripts(doc: Document): void {
 	}
 }
 
-// Vite's CSS HMR runtime keeps references to the style nodes it injects, so preserve
-// those nodes across ClientRouter head swaps. https://github.com/withastro/astro/pull/17612
-let $viteStyleState: {
-	styles: Map<string, HTMLStyleElement>;
-	observe: () => void;
-} | null = null;
-function getViteStyleState() {
-	const { isDev } = getConfig();
-
-	if (!isDev) {
-		return null;
-	}
-
-	if (!$viteStyleState) {
-		const styles = new Map<string, HTMLStyleElement>();
-		let observer: MutationObserver | undefined;
-
-		const observe = (): void => {
-			if (observer) {
-				return;
-			}
-			observer = new MutationObserver((records) => {
-				for (const record of records) {
-					for (const node of record.addedNodes) {
-						if (!(node instanceof HTMLStyleElement)) {
-							continue;
-						}
-						const viteDevId = node.getAttribute(VITE_DEV_ID_ATTR);
-						if (!viteDevId) {
-							continue;
-						}
-						const knownStyle = styles.get(viteDevId);
-						if (node === knownStyle) {
-							continue;
-						}
-
-						// ClientRouter appends the fetched style before Vite injects the node
-						// registered for HMR. Replace it and track Vite's node instead.
-						knownStyle?.remove();
-						styles.set(viteDevId, node);
-					}
-				}
-			});
-			observer.observe(document.head, { childList: true });
-		};
-
-		$viteStyleState = { styles, observe };
-	}
-
-	return $viteStyleState;
-}
-
 /*
  * swap attributes of the html element
  * delete all attributes from the current document
@@ -162,7 +109,7 @@ function swapRootAttributes(newDoc: Document): void {
  * make the old head look like the new one
  */
 function swapHeadElements(newDoc: Document): void {
-	const { isDev } = getConfig();
+	const { dev } = getConfig();
 
 	for (const child of Array.from(document.head.childNodes)) {
 		if (!(child instanceof Element)) {
@@ -178,12 +125,7 @@ function swapHeadElements(newDoc: Document): void {
 		if (newChild) {
 			newChild.remove();
 		} else if (child.getAttribute(PERSIST_ATTR) !== '') {
-			if (isDev && child instanceof HTMLStyleElement) {
-				const viteDevId = child.getAttribute(VITE_DEV_ID_ATTR);
-				if (viteDevId) {
-					getViteStyleState()?.styles.set(viteDevId, child);
-				}
-			}
+			dev?.headElementRemoved(child);
 			// If the element does not exist in the new document, remove the element from the current head.
 			child.remove();
 		}
@@ -200,32 +142,7 @@ function swapHeadElements(newDoc: Document): void {
 			continue;
 		}
 
-		if (isDev) {
-			const viteDevId =
-				child instanceof HTMLStyleElement
-					? child.getAttribute(VITE_DEV_ID_ATTR)
-					: null;
-			const knownStyle = viteDevId
-				? getViteStyleState()?.styles.get(viteDevId)
-				: undefined;
-
-			if (knownStyle) {
-				// Generated styles such as UnoCSS can keep the same Vite ID while their CSS changes
-				// between routes, so copy the incoming CSS into the style element Vite uses for HMR.
-				// https://github.com/withastro/astro/pull/16242
-				// Vue scoped styles are excluded because their content may be transformed in the browser.
-				if (!vueScopedStyleId(knownStyle)) {
-					knownStyle.textContent = child.textContent;
-				}
-				document.head.append(knownStyle);
-			} else {
-				if (viteDevId) {
-					getViteStyleState()?.styles.set(viteDevId, child as HTMLStyleElement);
-					getViteStyleState()?.observe();
-				}
-				document.head.append(child);
-			}
-		} else {
+		if (!dev?.appendHeadElement(child)) {
 			document.head.appendChild(child);
 		}
 	}
@@ -272,8 +189,10 @@ function swapBodyElement(newDoc: Document): void {
 		const newEl = newBody.querySelector(
 			`[${PERSIST_ATTR}="${CSS.escape(persistId)}"]`,
 		);
-		if (!newEl) {
-			continue; // no matching target — leave in old body to be discarded
+		// No matching target, or one already taken by an earlier element with the same id:
+		// leave it in the old body to be discarded.
+		if (!newEl || persistPairs.some(({ newTarget }) => newTarget === newEl)) {
+			continue;
 		}
 		persistPairs.push({ old: el, newTarget: newEl });
 		if (moveBefore) {
@@ -409,30 +328,13 @@ function restoreFocus({ activeElement, start, end }: SavedFocus): void {
 	}
 }
 
-function vueScopedStyleId(style: HTMLStyleElement): string | null {
-	const viteDevId = style.getAttribute(VITE_DEV_ID_ATTR);
-
-	if (viteDevId) {
-		const url = new URL(viteDevId, location.href);
-		if (
-			url.searchParams.get('vue') !== null &&
-			url.searchParams.get('type') === 'style' &&
-			url.searchParams.has('scoped')
-		) {
-			return viteDevId;
-		}
-	}
-
-	return null;
-}
-
 // Check for a head element that should persist and returns it,
 // either because it has the data attribute or because replacing it would cause avoidable FOUC.
 function persistedHeadElement(
 	el: HTMLElement,
 	newDoc: Document,
 ): Element | null {
-	const { isDev } = getConfig();
+	const { dev } = getConfig();
 
 	const persistId = el.getAttribute(PERSIST_ATTR);
 
@@ -454,21 +356,10 @@ function persistedHeadElement(
 			: null;
 	}
 
-	// In dev mode, Vite injects <style data-vite-dev-id="..."> elements whose
-	// textContent may later be transformed (especially Vue's `:deep()` → `[data-v-xxx]`).
-	// Match these by their stable dev ID so the already-transformed style is preserved
-	// across ClientRouter soft navigations instead of being replaced by the raw version.
-	// There are other ids that can't be preserved and need a refresh, like Uno's /__uno.css,
-	// which keeps the same id, but with different contents.
-	// To avoid enumerating all exceptions, we only apply the auto-persist logic to elements
-	// that look like Vue's dev styles.
-	if (isDev && el instanceof HTMLStyleElement) {
-		const viteDevId = vueScopedStyleId(el);
-		if (viteDevId) {
-			return newDoc.head.querySelector(
-				`style[${VITE_DEV_ID_ATTR}="${CSS.escape(viteDevId)}"]`,
-			);
-		}
+	// Dev mode may match some elements itself, such as Vite's dev styles.
+	const devMatch = dev?.persistedHeadElement(el, newDoc);
+	if (devMatch !== undefined) {
+		return devMatch;
 	}
 
 	// Preserve inline <style> elements with identical content across navigations.

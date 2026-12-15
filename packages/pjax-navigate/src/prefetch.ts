@@ -16,15 +16,7 @@ let clientPrerender: boolean | undefined;
 let isPrefetchInitialized = false;
 
 function debug(phase: string, message: string): void {
-	const { isDev } = getConfig();
-
-	if (isDev) {
-		console.debug(
-			`[pjax-navigate:${phase}]`,
-			message,
-			`${performance.now().toFixed(2)}ms`,
-		);
-	}
+	getConfig().dev?.debug(phase, message);
 }
 
 /**

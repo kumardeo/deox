@@ -5,16 +5,14 @@ let config: NavigatorConfig | undefined;
 export function setConfig(options: InitializeNavigatorOptions = {}): void {
 	const {
 		ssr = typeof window === 'undefined',
-		dev = false,
+		dev,
 		prefetch = false,
-		devStyles = false,
 		fetch: customFetch,
 	} = options;
 
 	config = {
 		isBrowser: ssr === false,
-		isDev: dev === true,
-		collectDevStyles: devStyles,
+		dev,
 		prefetchConfig:
 			prefetch === true ? {} : typeof prefetch === 'object' ? prefetch : null,
 		fetchPage: async (url, init, context) => {

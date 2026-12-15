@@ -49,6 +49,7 @@
   "sideEffects": [
     "./dist/index.iife.js",
     "./dist/transitions.iife.js",
+    "./dist/dev.iife.js",
     "./dist/transitions.css"
   ],
   "type": "module",
@@ -67,7 +68,11 @@
       "types": "./dist/transitions/index.d.ts",
       "import": "./dist/transitions/index.js"
     },
-    "./transitions.css": "./dist/transitions.css"
+    "./transitions.css": "./dist/transitions.css",
+    "./dev": {
+      "types": "./dist/dev/index.d.ts",
+      "import": "./dist/dev/index.js"
+    }
   },
   "devDependencies": {
     "tsdown": "catalog:"

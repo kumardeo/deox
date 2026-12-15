@@ -10,7 +10,6 @@ import {
 	PAGE_LOAD_EVENT,
 	PERSIST_ATTR,
 	RELOAD_ATTR,
-	VITE_DEV_ID_ATTR,
 } from './constants';
 import {
 	doPreparation,
@@ -129,7 +128,10 @@ export function getFallback(): Fallback {
 	if (inBrowser()) {
 		const el = document.querySelector(`meta[name="${FALLBACK_META}"]`);
 		if (el) {
-			return el.getAttribute('content') as Fallback;
+			const value = el.getAttribute('content');
+			if (value === 'animate' || value === 'swap' || value === 'none') {
+				return value;
+			}
 		}
 	}
 	return 'animate';
@@ -512,7 +514,7 @@ async function transition(
 	historyState?: HistoryState,
 	hasUAVisualTransition = false,
 ): Promise<void> {
-	const { isDev, collectDevStyles } = getConfig();
+	const { dev } = getConfig();
 
 	// The most recent navigation always has precedence
 	// Yes, there can be several navigation instances as the user can click links
@@ -681,15 +683,10 @@ async function transition(
 			await Promise.all(links);
 		}
 
-		// Collecting the styles loads the next page in a hidden iframe with a plain GET request,
-		// which would repeat the side effects of a form submission, so skip it for those.
-		if (
-			isDev &&
-			collectDevStyles &&
-			!preparationEvent.formData &&
-			!preparationEvent.signal.aborted
-		) {
-			await prepareForClientOnlyStyles(
+		// Dev mode may load the next page in a hidden iframe with a plain GET request to collect
+		// its styles, which would repeat the side effects of a form submission, so skip it for those.
+		if (dev && !preparationEvent.formData && !preparationEvent.signal.aborted) {
+			await dev.prepare(
 				preparationEvent.newDocument,
 				preparationEvent.to,
 				preparationEvent.signal,
@@ -820,72 +817,6 @@ async function transition(
 
 // Keep all styles that are potentially created by client
 // and required on the next page
-async function prepareForClientOnlyStyles(
-	newDocument: Document,
-	toLocation: URL,
-	signal: AbortSignal,
-): Promise<void> {
-	// Load the next page with an empty module loader cache
-	const nextPage = document.createElement('iframe');
-	// with srcdoc resolving imports does not work on webkit browsers
-	nextPage.src = toLocation.href;
-	nextPage.style.display = 'none';
-	document.body.append(nextPage);
-
-	// silence the iframe's console
-	// @ts-expect-error
-	nextPage.contentWindow.console = Object.keys(console).reduce<
-		Record<string, () => void>
-	>((acc, key) => {
-		acc[key] = () => {};
-		return acc;
-	}, {});
-
-	await hydrationDone(nextPage);
-
-	const nextHead = nextPage.contentDocument?.head;
-	if (nextHead) {
-		// Collect the vite ids of all styles present in the next head
-		// Copy required styles to the new document if they are from hydration.
-		for (const style of nextHead.querySelectorAll(
-			`style[${VITE_DEV_ID_ATTR}]`,
-		)) {
-			const id = style.getAttribute(VITE_DEV_ID_ATTR);
-			if (
-				id &&
-				!newDocument.head.querySelector(
-					`style[${VITE_DEV_ID_ATTR}="${CSS.escape(id)}"]`,
-				)
-			) {
-				newDocument.head.appendChild(style.cloneNode(true));
-			}
-		}
-
-		// Collect all svelte style ids (prefixed with 'svelte-') present in the next head
-		// Copy required styles to the new document id they are from hydration
-		for (const style of nextHead.querySelectorAll('style[id^="svelte-"]')) {
-			const id = style.getAttribute('id');
-			if (
-				id &&
-				!newDocument.head.querySelector(`style[id="${CSS.escape(id)}"]`)
-			) {
-				newDocument.head.appendChild(style.cloneNode(true));
-			}
-		}
-	}
-
-	// return a promise that resolves when all document is hydrated
-	async function hydrationDone(loadingPage: HTMLIFrameElement): Promise<void> {
-		if (!signal.aborted) {
-			await new Promise((resolve) =>
-				loadingPage.contentWindow?.addEventListener('load', resolve, {
-					once: true,
-				}),
-			);
-		}
-	}
-}
-
 export async function navigate(
 	href: string,
 	options?: NavigateOptions,
@@ -984,7 +915,7 @@ export function initializeNavigator(
 
 	setConfig(options);
 
-	const { isBrowser, isDev, prefetchConfig } = getConfig();
+	const { isBrowser, dev, prefetchConfig } = getConfig();
 
 	if (!isBrowser) {
 		return;
@@ -1042,11 +973,7 @@ export function initializeNavigator(
 	onRouterEntry = history.state !== null;
 
 	if (supportsViewTransitions() || getFallback() !== 'none') {
-		if (isDev && window.matchMedia('(prefers-reduced-motion)').matches) {
-			console.warn(
-				'[pjax-navigate]: All view transition animations, including fallback animation, are disabled as this device has the prefer-reduced-motion setting enabled.',
-			);
-		}
+		dev?.init();
 
 		window.addEventListener('popstate', onPopState);
 		// The initial page load. If the navigator is initialized after the window `load`
