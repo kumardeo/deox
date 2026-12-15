@@ -998,13 +998,26 @@ export function initializeNavigator(
 			historySequence = history.state.sequence;
 			loadScrollPositions();
 		}
-		const position: ScrollPosition =
-			scrollPositions.get(currentHistoryIndex) ?? history.state;
-		window.scrollTo({
-			left: position.scrollX,
-			top: position.scrollY,
-			behavior: 'instant',
-		});
+		// Only restore the position if neither the browser nor the user has scrolled yet.
+		// The `beforeunload` handler below switches to 'auto', so on a reload or a return from
+		// another document the browser restores the position natively, before the first paint.
+		// It is still 'manual' when that handler did not run (e.g. a discarded tab on mobile),
+		// in which case the browser did not restore it. Scrolling unconditionally would make
+		// the page jump when the navigator is initialized late (e.g. lazily loaded), after the
+		// browser restored the position or the user started scrolling.
+		if (
+			history.scrollRestoration === 'manual' &&
+			scrollX === 0 &&
+			scrollY === 0
+		) {
+			const position: ScrollPosition =
+				scrollPositions.get(currentHistoryIndex) ?? history.state;
+			window.scrollTo({
+				left: position.scrollX,
+				top: position.scrollY,
+				behavior: 'instant',
+			});
+		}
 	} else if (transitionEnabledOnThisPage()) {
 		// This page is loaded from the browser address bar or via a link from extern,
 		// it needs a state in the history

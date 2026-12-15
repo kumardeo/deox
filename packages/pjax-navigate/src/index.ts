@@ -26,7 +26,6 @@ export {
 export { prefetch } from './prefetch';
 
 export { swapFunctions } from './swap';
-
 export type {
 	Direction,
 	Fallback,
@@ -42,6 +41,7 @@ export type {
 	PrefetchStrategy,
 	PrefetchUrlOptions,
 } from './types';
+export { VERSION } from './version';
 
 type ToEventMap<E extends [string, Event][]> = {
 	[K in E[number] as K[0]]: K[1];

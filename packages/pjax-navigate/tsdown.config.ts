@@ -1,4 +1,9 @@
 import { defineConfig } from 'tsdown';
+import pkg from './package.json' with { type: 'json' };
+
+const define = {
+	__PJAX_NAVIGATE_VERSION__: JSON.stringify(pkg.version),
+};
 
 export default defineConfig([
 	{
@@ -13,6 +18,7 @@ export default defineConfig([
 		},
 		dts: true,
 		clean: true,
+		define,
 		ignoreWatch: ['.turbo'],
 	},
 	{
@@ -29,6 +35,7 @@ export default defineConfig([
 			alwaysBundle: /./,
 		},
 		minify: true,
+		define,
 		ignoreWatch: ['.turbo'],
 	},
 ]);
