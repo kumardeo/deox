@@ -24,6 +24,19 @@ Intercepts same-origin link clicks and form submissions, fetches the next page, 
 npm install pjax-navigate
 ```
 
+### Script tag
+
+A minified build is also available for use without a bundler. It exposes the API on the global `PJAX`:
+
+```html
+<script src="https://cdn.jsdelivr.net/npm/pjax-navigate/dist/pjax-navigate.min.js"></script>
+<script>
+  PJAX.initializeNavigator();
+</script>
+```
+
+Pin a version in production, e.g. `pjax-navigate@x.y.z`, as the URL above always loads the latest release.
+
 ## Usage
 
 Opt a page in by adding the `pjax:enabled` meta tag. Navigation only happens between pages that **both** have it; anything else falls back to a regular full page load.
