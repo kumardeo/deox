@@ -187,14 +187,12 @@ function runScripts(): Promise<void> {
 	let wait = Promise.resolve();
 	let needsWaitForInlineModuleScript = false;
 
-	const scripts = Array.from(document.getElementsByTagName('script'));
-
 	// The original code made the assumption that all inline scripts are directly executed when inserted into the DOM.
 	// This is not true for inline module scripts, which are deferred but still executed in order.
 	// inline module scripts cannot be awaited for with onload.
 	// Thus to be able to wait for the execution of all scripts, we make sure that the last inline module script
 	// is always followed by an external module script
-	for (const script of scripts) {
+	for (const script of Array.from(document.getElementsByTagName('script'))) {
 		if (
 			!script.hasAttribute(EXECUTED_ATTR) &&
 			script.getAttribute('type') === 'module'
@@ -210,7 +208,10 @@ function runScripts(): Promise<void> {
 		);
 	}
 
-	for (const script of scripts) {
+	// Collect the scripts only now so that the external module script inserted above is
+	// included: scripts inserted with `insertAdjacentHTML()` never execute, so it has to be
+	// re-created below like every other script, or it is never awaited.
+	for (const script of Array.from(document.getElementsByTagName('script'))) {
 		if (script.hasAttribute(EXECUTED_ATTR) || !isExecutableScript(script)) {
 			continue;
 		}
@@ -616,7 +617,14 @@ async function transition(
 			await Promise.all(links);
 		}
 
-		if (isDev && !preparationEvent.signal.aborted && collectClientStyles) {
+		// Collecting the styles loads the next page in a hidden iframe with a plain GET request,
+		// which would repeat the side effects of a form submission, so skip it for those.
+		if (
+			isDev &&
+			collectClientStyles &&
+			!preparationEvent.formData &&
+			!preparationEvent.signal.aborted
+		) {
 			await prepareForClientOnlyStyles(
 				preparationEvent.newDocument,
 				preparationEvent.to,
@@ -960,9 +968,23 @@ export function initializeNavigator(options: NavigatorOptions = {}): void {
 		}
 
 		window.addEventListener('popstate', onPopState);
-		window.addEventListener('load', () => {
-			triggerEvent(PAGE_LOAD_EVENT);
-		});
+		// The initial page load. If the navigator is initialized after the window `load`
+		// event (e.g. lazily or from an async script), that event will not fire again, so
+		// dispatch it in a later task instead, like `load` would be, giving listeners
+		// registered right after `initializeNavigator()` a chance to receive it.
+		if (document.readyState === 'complete') {
+			setTimeout(() => {
+				triggerEvent(PAGE_LOAD_EVENT);
+			}, 0);
+		} else {
+			window.addEventListener(
+				'load',
+				() => {
+					triggerEvent(PAGE_LOAD_EVENT);
+				},
+				{ once: true },
+			);
+		}
 
 		// The navigator restores scroll itself only for the navigations it handles. A full reload or a
 		// cross-document return to this entry should use the browser's native restoration, which

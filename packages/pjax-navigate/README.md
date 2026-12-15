@@ -62,7 +62,8 @@ initializeNavigator({
   // Enables link prefetching (see "Prefetching").
   prefetch: false,
   // In dev mode, collect client-only styles of the next page before swapping.
-  styles: true,
+  // This loads the next page in a hidden iframe (skipped for form submissions).
+  styles: false,
   // Custom fetch used for navigations and prefetching.
   // `trigger` is `"prefetch"` for prefetch requests, otherwise `null`.
   fetch: (url, { trigger, ...init }) => fetch(url, init),
