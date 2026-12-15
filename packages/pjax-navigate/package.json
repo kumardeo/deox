@@ -46,11 +46,15 @@
   "files": [
     "dist"
   ],
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/pjax-navigate.min.js"
+  ],
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "unpkg": "./dist/pjax-navigate.min.js",
+  "jsdelivr": "./dist/pjax-navigate.min.js",
   "exports": {
     "./package.json": "./package.json",
     ".": {
