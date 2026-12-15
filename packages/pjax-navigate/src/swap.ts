@@ -259,6 +259,12 @@ function swapBodyElement(newDoc: Document): void {
 			: null;
 
 	for (const el of oldBody.querySelectorAll(`[${PERSIST_ATTR}]`)) {
+		// Descendants of an already matched element travel with its subtree. Matching
+		// them separately would pull them out of that subtree.
+		// https://github.com/withastro/astro/issues/18821
+		if (persistPairs.some(({ old }) => old.contains(el))) {
+			continue;
+		}
 		const persistId = el.getAttribute(PERSIST_ATTR);
 		if (!persistId) {
 			continue;
