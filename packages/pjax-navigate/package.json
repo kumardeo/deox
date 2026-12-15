@@ -1,6 +1,6 @@
 {
   "name": "pjax-navigate",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "Framework-agnostic client-side navigation for multi-page apps using the View Transitions API, inspired by Astro's ClientRouter",
   "keywords": [
     "pjax",
