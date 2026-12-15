@@ -7,11 +7,11 @@ const prefetchedUrls = new Set<string>();
 // Track listened anchors so we don't attach duplicated listeners
 const listenedAnchors = new WeakSet<HTMLAnchorElement>();
 
-// User-defined config for prefetch. The values are injected by vite-plugin-prefetch
-// and can be undefined if not configured. But it will be set a fallback value in `init()`.
-let prefetchAll = false;
-let defaultStrategy = 'hover';
-let clientPrerender = false;
+// Prefetch config. These must start as `undefined` so that `initPrefetch()`
+// can apply its defaults with `??=`.
+let prefetchAll: boolean | undefined;
+let defaultStrategy: string | undefined;
+let clientPrerender: boolean | undefined;
 
 let isPrefetchInitialized = false;
 
@@ -258,7 +258,11 @@ function prefetch($url: string, opts?: PrefetchOptions): void {
 	else {
 		debug('prefetch', `Prefetching ${url} with fetch`);
 
-		fetchCallback(url, { priority: 'low', trigger: 'prefetch' });
+		// A prefetch is a best-effort hint, so swallow network failures — otherwise a flaky
+		// connection surfaces an unhandled rejection to the page's global error handlers.
+		fetchCallback(url, { priority: 'low', trigger: 'prefetch' }).catch(
+			() => {},
+		);
 	}
 }
 
@@ -325,17 +329,19 @@ function elMatchesStrategy(
 
 function isSlowConnection(): boolean {
 	if ('connection' in navigator) {
+		// Some browsers (e.g. Samsung Internet) expose the property with a `null` value: https://github.com/withastro/astro/issues/18946
 		const conn = navigator.connection as {
 			saveData: boolean;
 			effectiveType: string;
-		};
-		return conn.saveData === true || /2g/.test(conn.effectiveType);
+		} | null;
+		return !!conn && (conn.saveData === true || /2g/.test(conn.effectiveType));
 	}
 	return false;
 }
 
 /**
- * Listen to page loads and handle Astro's View Transition specific events
+ * Listen to page loads and handle View Transition specific events.
+ * Also observes DOM mutations for dynamically added anchors.
  */
 function onPageLoad(callback: () => void): void {
 	callback();
@@ -349,6 +355,21 @@ function onPageLoad(callback: () => void): void {
 		}
 		callback();
 	});
+
+	// Watch for dynamically added anchors
+	new MutationObserver((mutations) => {
+		for (const mutation of mutations) {
+			for (const node of mutation.addedNodes) {
+				if (
+					node instanceof Element &&
+					(node.tagName === 'A' || node.querySelector?.('a'))
+				) {
+					callback();
+					return;
+				}
+			}
+		}
+	}).observe(document.body, { childList: true, subtree: true });
 }
 
 /**

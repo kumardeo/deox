@@ -31,6 +31,7 @@ export interface SavedFocus {
 
 export interface HistoryState {
 	index: number;
+	sequence?: string;
 	scrollX: number;
 	scrollY: number;
 }

@@ -44,6 +44,51 @@ let originalLocation: URL;
 // can use that to determine popstate if going forward or back.
 let currentHistoryIndex = 0;
 
+interface ScrollPosition {
+	scrollX: number;
+	scrollY: number;
+}
+// Scroll positions of the router's history entries in the current index sequence, keyed by
+// `HistoryState.index`. A position is recorded when its entry is left, not while scrolling: writing
+// `history.state` on every scroll is rate-limited and expensive in Safari
+// (https://github.com/withastro/astro/issues/18761) and brings back the mobile address bar
+// (https://github.com/withastro/astro/issues/12285).
+// Entries missing from the map fall back to the position saved in their `history.state`.
+let scrollPositions = new Map<number, ScrollPosition>();
+// Identifies the current index sequence. Every document loaded without history state starts
+// counting from 0 again, so indexes are only unique within the sequence stored in `HistoryState.sequence`.
+let historySequence = Math.random().toString(36).slice(2);
+// Whether the current history entry is one of the navigator's entries.
+// Only read where the Navigation API is unavailable (see `onPopState`).
+let onRouterEntry = false;
+// Last position seen by the `scroll` listener. Only tracked where the Navigation API is unavailable.
+let lastScrollPosition: ScrollPosition = { scrollX: 0, scrollY: 0 };
+let supportsNavigationApi = false;
+
+function scrollPositionsKey(): string {
+	return `pjax:scroll-positions:${historySequence}`;
+}
+
+// sessionStorage keeps the map across a reload or a return from another document, with one key
+// per index sequence.
+// It can be unavailable (e.g. blocked storage), in which case `history.state` is the only fallback.
+function loadScrollPositions(): void {
+	try {
+		scrollPositions = new Map(
+			JSON.parse(sessionStorage.getItem(scrollPositionsKey()) ?? '[]'),
+		);
+	} catch {}
+}
+
+function saveScrollPositions(): void {
+	try {
+		sessionStorage.setItem(
+			scrollPositionsKey(),
+			JSON.stringify([...scrollPositions]),
+		);
+	} catch {}
+}
+
 let navigateOnServerWarned = false;
 
 let parser: DOMParser;
@@ -249,6 +294,7 @@ function moveToLocation(
 				{
 					...options.state,
 					index: current.index,
+					sequence: historySequence,
 					scrollX: current.scrollX,
 					scrollY: current.scrollY,
 				},
@@ -260,6 +306,7 @@ function moveToLocation(
 				{
 					...options.state,
 					index: ++currentHistoryIndex,
+					sequence: historySequence,
 					scrollX: 0,
 					scrollY: 0,
 				},
@@ -281,7 +328,11 @@ function moveToLocation(
 	}
 
 	if (historyState) {
-		window.scrollTo(historyState.scrollX, historyState.scrollY);
+		window.scrollTo({
+			left: historyState.scrollX,
+			top: historyState.scrollY,
+			behavior: 'instant',
+		});
 	} else {
 		if (to.hash) {
 			// because we are already on the target page ...
@@ -298,11 +349,12 @@ function moveToLocation(
 			}
 		} else {
 			if (!scrolledToTop) {
-				scrollTo({ left: 0, top: 0, behavior: 'instant' });
+				window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
 			}
 		}
 		history.scrollRestoration = 'manual';
 	}
+	onRouterEntry = true;
 }
 
 // replace head and body of the windows document with contents from newDocument
@@ -426,7 +478,14 @@ async function transition(
 			? 'replace'
 			: 'push';
 
+	// The `beforeunload` handler switches to 'auto', and nothing undoes that when the unload doesn't
+	// happen (cancelled prompt, download). Reset it on every navigation, before any history entry is pushed.
+	history.scrollRestoration = 'manual';
+
 	if (navigationType !== 'traverse') {
+		if (history.state) {
+			scrollPositions.set(history.state.index, { scrollX, scrollY });
+		}
 		updateScrollPosition({ scrollX, scrollY });
 	}
 
@@ -569,11 +628,11 @@ async function transition(
 	async function abortAndRecreateMostRecentTransition(): Promise<Transition> {
 		if (mostRecentTransition) {
 			if (mostRecentTransition.viewTransition) {
-				try {
-					mostRecentTransition.viewTransition.skipTransition();
-				} catch {
-					// might throw AbortError DOMException. Ignored on purpose.
-				}
+				// skipTransition() does not throw; it rejects viewTransition.ready with
+				// an AbortError. Silence that rejection before calling skipTransition()
+				// so it does not surface as an unhandled promise rejection.
+				mostRecentTransition.viewTransition.ready.catch(() => {});
+				mostRecentTransition.viewTransition.skipTransition();
 				try {
 					// UpdateCallbackDone might already been settled, i.e. if the previous transition finished updating the DOM.
 					// Could not take long, we wait for it to avoid parallel updates
@@ -797,10 +856,29 @@ function onPopState(event: PopStateEvent): void {
 	// Just ignore stateless entries.
 	// The browser will handle navigation fine without our help
 	if (event.state === null) {
+		// A null-state event while `history.state` is set is the navigator's own synthetic event
+		// from `moveToLocation()`, not a move to another entry.
+		if (history.state === null) {
+			// The browser may already have scrolled to the fragment, so use the last position seen
+			// while the navigator's entry was current.
+			if (!supportsNavigationApi && onRouterEntry) {
+				scrollPositions.set(currentHistoryIndex, lastScrollPosition);
+			}
+			onRouterEntry = false;
+		}
 		return;
 	}
 
-	const state: HistoryState = history.state;
+	// With `scrollRestoration = 'manual'` the page has not scrolled yet,
+	// so the current position still belongs to the entry being left.
+	if (!supportsNavigationApi && onRouterEntry) {
+		scrollPositions.set(currentHistoryIndex, { scrollX, scrollY });
+	}
+	onRouterEntry = true;
+	const state: HistoryState = {
+		...history.state,
+		...scrollPositions.get(history.state.index),
+	};
 	const nextIndex = state.index;
 	const direction: Direction =
 		nextIndex > currentHistoryIndex ? 'forward' : 'back';
@@ -814,20 +892,6 @@ function onPopState(event: PopStateEvent): void {
 		state,
 		event.hasUAVisualTransition,
 	);
-}
-
-function onScrollEnd(): void {
-	// NOTE: our "popstate" event handler may call `pushState()` or
-	// `replaceState()` and then `scrollTo()`, which will fire "scroll" and
-	// "scrollend" events. To avoid redundant work and expensive calls to
-	// `replaceState()`, we simply check that the values are different before
-	// updating.
-	if (
-		history.state &&
-		(scrollX !== history.state.scrollX || scrollY !== history.state.scrollY)
-	) {
-		updateScrollPosition({ scrollX, scrollY });
-	}
 }
 
 export function initializeNavigator(options: NavigatorOptions = {}): void {
@@ -848,18 +912,42 @@ export function initializeNavigator(options: NavigatorOptions = {}): void {
 	}
 
 	originalLocation = new URL(location.href);
+	supportsNavigationApi = 'navigation' in window;
 
 	if (history.state) {
 		// Here we reloaded a page with history state
 		// (e.g. history navigation from non-transition page or browser reload)
 		currentHistoryIndex = history.state.index;
-		scrollTo({ left: history.state.scrollX, top: history.state.scrollY });
+		// States written by older versions of the navigator have no sequence. They keep the fresh one
+		// and fall back to the positions saved in `history.state`.
+		if (history.state.sequence) {
+			historySequence = history.state.sequence;
+			loadScrollPositions();
+		}
+		const position: ScrollPosition =
+			scrollPositions.get(currentHistoryIndex) ?? history.state;
+		window.scrollTo({
+			left: position.scrollX,
+			top: position.scrollY,
+			behavior: 'instant',
+		});
 	} else if (transitionEnabledOnThisPage()) {
 		// This page is loaded from the browser address bar or via a link from extern,
 		// it needs a state in the history
-		history.replaceState({ index: currentHistoryIndex, scrollX, scrollY }, '');
+		history.replaceState(
+			{
+				index: currentHistoryIndex,
+				sequence: historySequence,
+				scrollX,
+				scrollY,
+			},
+			'',
+		);
+	}
+	if (transitionEnabledOnThisPage()) {
 		history.scrollRestoration = 'manual';
 	}
+	onRouterEntry = history.state !== null;
 
 	if (
 		supportsViewTransitions() ||
@@ -876,50 +964,44 @@ export function initializeNavigator(options: NavigatorOptions = {}): void {
 			triggerEvent(PAGE_LOAD_EVENT);
 		});
 
-		// There's not a good way to record scroll position before a history back
-		// navigation, so we will record it when the user has stopped scrolling.
-		if ('onscrollend' in window) {
-			window.addEventListener('scrollend', onScrollEnd);
+		// The navigator restores scroll itself only for the navigations it handles. A full reload or a
+		// cross-document return to this entry should use the browser's native restoration, which
+		// applies before the first paint, unlike the navigator's script.
+		// See https://github.com/withastro/astro/issues/18569.
+		// Firefox ignores a mode change made in `pagehide`, so it has to happen in `beforeunload`.
+		window.addEventListener('beforeunload', () => {
+			history.scrollRestoration = 'auto';
+		});
+		window.addEventListener('pageshow', (event) => {
+			if (event.persisted && transitionEnabledOnThisPage()) {
+				history.scrollRestoration = 'manual';
+			}
+		});
+		window.addEventListener('pagehide', () => {
+			if (history.state?.index === currentHistoryIndex) {
+				scrollPositions.set(currentHistoryIndex, { scrollX, scrollY });
+			}
+			saveScrollPositions();
+		});
+
+		if (supportsNavigationApi) {
+			// `navigate` fires before every navigation away from the current entry, including
+			// traversals and `pushState()` calls by other scripts. The index check skips entries the
+			// navigator didn't create and its own `pushState()`, which runs after
+			// `currentHistoryIndex` has moved to the new entry.
+			window.navigation.addEventListener('navigate', () => {
+				if (history.state?.index === currentHistoryIndex) {
+					scrollPositions.set(currentHistoryIndex, { scrollX, scrollY });
+				}
+			});
 		} else {
-			// Keep track of state between intervals
-			let intervalId: number | undefined;
-			let lastY: number;
-			let lastX: number;
-			let lastIndex: HistoryState['index'];
-
-			const scrollInterval = () => {
-				// Check the index to see if a popstate event was fired
-				if (lastIndex !== history.state?.index) {
-					clearInterval(intervalId);
-					intervalId = undefined;
-					return;
-				}
-
-				// Check if the user stopped scrolling
-				if (lastY === scrollY && lastX === scrollX) {
-					// Cancel the interval and update scroll positions
-					clearInterval(intervalId);
-					intervalId = undefined;
-					onScrollEnd();
-					return;
-				}
-
-				// Update vars with current positions
-				lastY = scrollY;
-				lastX = scrollX;
-			};
-
-			// We can't know when or how often scroll events fire, so we'll just use them to start intervals
-			(window as Window).addEventListener(
+			// Without the Navigation API, `popstate` is the only signal that an entry was left.
+			// A `pushState()` by another script fires nothing, so the position of the navigator entry it
+			// leaves is not recorded and Back restores the one saved in its `history.state`.
+			window.addEventListener(
 				'scroll',
 				() => {
-					if (intervalId !== undefined) {
-						return;
-					}
-					lastIndex = history.state?.index;
-					lastY = scrollY;
-					lastX = scrollX;
-					intervalId = window.setInterval(scrollInterval, 50);
+					lastScrollPosition = { scrollX, scrollY };
 				},
 				{ passive: true },
 			);
