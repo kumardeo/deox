@@ -76,8 +76,9 @@ function initTapStrategy(): void {
 function initHoverStrategy(): void {
 	let timeout: number;
 
-	// Handle focus listeners
-	document.body.addEventListener(
+	// Handle focus listeners. Listen on the document rather than `document.body`: every
+	// navigation replaces the body, which would leave the listeners on a detached one.
+	document.addEventListener(
 		'focusin',
 		(e) => {
 			const anchor = (e.target as Element).closest('a');
@@ -87,7 +88,7 @@ function initHoverStrategy(): void {
 		},
 		{ passive: true },
 	);
-	document.body.addEventListener('focusout', handleHoverOut, { passive: true });
+	document.addEventListener('focusout', handleHoverOut, { passive: true });
 
 	// Handle hover listeners. Re-run each time on page load.
 	onPageLoad(() => {
