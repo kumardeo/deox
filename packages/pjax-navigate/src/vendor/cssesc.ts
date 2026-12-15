@@ -29,13 +29,20 @@ const regexSingleEscape = /[ -,./:-@[\]^`{-~]/;
 const regexExcessiveSpaces =
 	/(^|\\+)?(\\[A-F0-9]{1,6})\x20(?![a-fA-F0-9\x20])/g;
 
-interface CssescOptions {
+export interface CssescOptions {
+	/** Escape every character, not only the ones that need it. Defaults to `false`. */
 	escapeEverything: boolean;
+	/** Escape the value for use as a CSS identifier instead of a string. Defaults to `false`. */
 	isIdentifier: boolean;
+	/** The quotes the string will be wrapped in, so those are escaped. Defaults to `single`. */
 	quotes: 'single' | 'double';
+	/** Wrap the result in `quotes`. Ignored for identifiers. Defaults to `false`. */
 	wrap: boolean;
 }
 
+/**
+ * Escapes a value for use in CSS, as a string or, with `isIdentifier`, as an identifier.
+ */
 export function cssesc(
 	string: string,
 	options: Partial<CssescOptions> = {},

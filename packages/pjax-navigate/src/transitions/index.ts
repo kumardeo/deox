@@ -7,6 +7,8 @@ import { DIRECTION_ATTR, FALLBACK_ATTR, SCOPE_ATTR } from '../constants';
 import { cssesc } from '../vendor/cssesc';
 import { createBaseCSS } from './base';
 
+export { type CssescOptions, cssesc } from '../vendor/cssesc';
+
 export interface TransitionAnimation {
 	/** The name of the keyframes */
 	name: string;
@@ -176,9 +178,11 @@ function generateTransitionCSS(
 	if (!animationName) {
 		animationName = 'fade';
 	}
-	const name = transitionName
-		? cssesc(reEncode(transitionName), { isIdentifier: true })
-		: scope;
+	// Unlike Astro, which generates the scope, the scope comes from the user here, so it is
+	// escaped like the name when it is used as the name.
+	const name = cssesc(reEncode(transitionName || scope), {
+		isIdentifier: true,
+	});
 	const sheet = new ViewTransitionStyleSheet(scope, name, names);
 
 	const animations = getAnimations(animationName);
@@ -229,12 +233,13 @@ function addPairs(
 class ViewTransitionStyleSheet {
 	private modern: string[] = [];
 	private fallback: string[] = [];
+	/** The scope as a quoted and escaped CSS string, for attribute selectors. */
 	private scope: string;
 	private name: string;
 	private names: TransitionNames;
 
 	constructor(scope: string, name: string, names: TransitionNames) {
-		this.scope = scope;
+		this.scope = cssesc(scope, { quotes: 'double', wrap: true });
 		this.name = name;
 		this.names = names;
 	}
@@ -245,7 +250,7 @@ class ViewTransitionStyleSheet {
 			rules.join(''),
 		);
 		return [
-			`[${this.names.attributes.scope}="${scope}"] { view-transition-name: ${name}; }`,
+			`[${this.names.attributes.scope}=${scope}] { view-transition-name: ${name}; }`,
 			this.layer(modern),
 			fallback,
 		].join('');
@@ -278,8 +283,8 @@ class ViewTransitionStyleSheet {
 		this.addRule(
 			'fallback',
 			// Two selectors here, the second in case there is an animation on the root.
-			`[${fallbackAttr}="${image}"] [${scopeAttr}="${scope}"],
-			[${fallbackAttr}="${image}"][${scopeAttr}="${scope}"] { ${animation} }`,
+			`[${fallbackAttr}="${image}"] [${scopeAttr}=${scope}],
+			[${fallbackAttr}="${image}"][${scopeAttr}=${scope}] { ${animation} }`,
 		);
 	}
 
@@ -309,8 +314,8 @@ class ViewTransitionStyleSheet {
 		);
 		this.addRule(
 			'fallback',
-			`${prefix}[${fallbackAttr}="${image}"] [${scopeAttr}="${scope}"],
-			${prefix}[${fallbackAttr}="${image}"][${scopeAttr}="${scope}"] { ${animation} }`,
+			`${prefix}[${fallbackAttr}="${image}"] [${scopeAttr}=${scope}],
+			${prefix}[${fallbackAttr}="${image}"][${scopeAttr}=${scope}] { ${animation} }`,
 		);
 	}
 }

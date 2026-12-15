@@ -269,7 +269,9 @@ function swapBodyElement(newDoc: Document): void {
 		if (!persistId) {
 			continue;
 		}
-		const newEl = newBody.querySelector(`[${PERSIST_ATTR}="${persistId}"]`);
+		const newEl = newBody.querySelector(
+			`[${PERSIST_ATTR}="${CSS.escape(persistId)}"]`,
+		);
 		if (!newEl) {
 			continue; // no matching target — leave in old body to be discarded
 		}
@@ -435,7 +437,9 @@ function persistedHeadElement(
 	const persistId = el.getAttribute(PERSIST_ATTR);
 
 	if (persistId) {
-		const newEl = newDoc.head.querySelector(`[${PERSIST_ATTR}="${persistId}"]`);
+		const newEl = newDoc.head.querySelector(
+			`[${PERSIST_ATTR}="${CSS.escape(persistId)}"]`,
+		);
 		if (newEl) {
 			return newEl;
 		}
@@ -444,7 +448,9 @@ function persistedHeadElement(
 	if (el.matches('link[rel=stylesheet]')) {
 		const href = el.getAttribute('href');
 		return href
-			? newDoc.head.querySelector(`link[rel=stylesheet][href="${href}"]`)
+			? newDoc.head.querySelector(
+					`link[rel=stylesheet][href="${CSS.escape(href)}"]`,
+				)
 			: null;
 	}
 
@@ -460,7 +466,7 @@ function persistedHeadElement(
 		const viteDevId = vueScopedStyleId(el);
 		if (viteDevId) {
 			return newDoc.head.querySelector(
-				`style[${VITE_DEV_ID_ATTR}="${viteDevId}"]`,
+				`style[${VITE_DEV_ID_ATTR}="${CSS.escape(viteDevId)}"]`,
 			);
 		}
 	}
@@ -482,7 +488,9 @@ function persistedHeadElement(
 	if (el.matches('link[rel=preload][as=font]')) {
 		const href = el.getAttribute('href');
 		return href
-			? newDoc.head.querySelector(`link[rel=preload][as=font][href="${href}"]`)
+			? newDoc.head.querySelector(
+					`link[rel=preload][as=font][href="${CSS.escape(href)}"]`,
+				)
 			: null;
 	}
 
