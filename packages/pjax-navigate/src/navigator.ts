@@ -915,11 +915,24 @@ export function initializeNavigator(
 
 	setConfig(options);
 
-	const { isBrowser, dev, prefetchConfig } = getConfig();
-
-	if (!isBrowser) {
+	if (!getConfig().isBrowser) {
 		return;
 	}
+
+	// The setup expects a parsed page, as Astro's module script does: it marks the page's
+	// scripts as executed and sets up prefetching on its links. A classic script in <head>
+	// (e.g. the IIFE build) runs before <body> exists, so wait until the page is parsed.
+	if (document.readyState === 'loading') {
+		document.addEventListener('DOMContentLoaded', setUpNavigator, {
+			once: true,
+		});
+	} else {
+		setUpNavigator();
+	}
+}
+
+function setUpNavigator(): void {
+	const { dev, prefetchConfig } = getConfig();
 
 	originalLocation = new URL(location.href);
 	supportsNavigationApi = 'navigation' in window;
