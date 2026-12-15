@@ -36,6 +36,7 @@ export type {
 	NavigationFetchContext,
 	NavigationSource,
 	NavigationTypeString,
+	NavigatorDev,
 	PrefetchConfig,
 	PrefetchFetchContext,
 	PrefetchStrategy,

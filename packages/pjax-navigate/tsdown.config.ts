@@ -44,7 +44,7 @@ function iife(name: string, entry: string): UserConfig {
 
 export default defineConfig([
 	{
-		entry: ['src/index.ts', 'src/transitions/index.ts'],
+		entry: ['src/index.ts', 'src/transitions/index.ts', 'src/dev/index.ts'],
 		format: 'esm',
 		platform: 'neutral',
 		target: 'es2018',
@@ -61,4 +61,5 @@ export default defineConfig([
 	},
 	iife('index', 'src/iife/index.ts'),
 	iife('transitions', 'src/iife/transitions.ts'),
+	iife('dev', 'src/iife/dev.ts'),
 ]);

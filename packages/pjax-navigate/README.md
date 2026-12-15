@@ -70,17 +70,31 @@ await navigate("/search?q=pjax", { history: "replace" });
 initializeNavigator({
   // Treat the environment as server-side (no-op). Defaults to `typeof window === "undefined"`.
   ssr: false,
-  // Enables dev-only behaviour: debug logs, Vite / Vue / Svelte dev style handling.
-  dev: false,
+  // Dev mode, created with `dev()` from `pjax-navigate/dev` (see "Dev mode").
+  dev: undefined,
   // Enables link prefetching: `true` or an object (see "Prefetching").
   prefetch: false,
-  // In dev mode, collect client-only styles of the next page before swapping.
-  // This loads the next page in a hidden iframe (skipped for form submissions).
-  devStyles: false,
   // Custom fetch used for navigations and prefetching (see "Custom fetch").
   fetch: (url, init, context) => fetch(url, init),
 });
 ```
+
+### Dev mode
+
+Dev mode is a separate module, so production bundles don't include it. It warns about invalid attributes, logs prefetch debug messages, and supports Vite's dev server styles (Vite, Vue, Svelte):
+
+```ts
+import { initializeNavigator } from "pjax-navigate";
+import { dev } from "pjax-navigate/dev";
+
+initializeNavigator({
+  dev: import.meta.env.DEV ? dev() : undefined,
+});
+```
+
+`dev({ styles: true })` also collects the client-only styles of the next page before swapping, by loading it in a hidden iframe (skipped for form submissions).
+
+With script tags, load `dist/dev.iife.js` after the main build and pass `PJAX.dev()`.
 
 ### `navigate(href, options?)`
 
