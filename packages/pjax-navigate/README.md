@@ -170,15 +170,15 @@ The navigator also sets these attributes. The ones on `<html>` are useful in you
 
 | Attribute              | On         | Values                                  | Description                                                |
 | ---------------------- | ---------- | --------------------------------------- | ---------------------------------------------------------- |
-| `data-pjax-transition` | `<html>`   | `forward` \| `back` \| custom direction | Direction of the current navigation.                       |
+| `data-pjax-direction`  | `<html>`   | `forward` \| `back` \| custom direction | Direction of the current navigation.                       |
 | `data-pjax-fallback`   | `<html>`   | `old` \| `new`                          | Phase of the fallback animation (non-supporting browsers). |
 | `data-pjax-executed`   | `<script>` | empty                                   | Marks a script that already ran, so it isn't run again.    |
 
 Don't add `data-pjax-executed` yourself: the navigator never runs a script that has it, so the script only runs on full page loads.
 
-`data-pjax-transition` and `data-pjax-fallback` are set during a navigation and removed when it ends. Don't set them yourself: the navigator manages them, and they are never copied from the new page's `<html>`.
+`data-pjax-direction` and `data-pjax-fallback` are set during a navigation and removed when it ends. Don't set them yourself: the navigator manages them, and they are never copied from the new page's `<html>`.
 
-`data-pjax-fallback` is always `old` or `new`. `data-pjax-transition` is `forward` or `back`, unless a `pjax:before-preparation` listener sets `event.direction` to a custom string, which you can then target in CSS:
+`data-pjax-fallback` is always `old` or `new`. `data-pjax-direction` is `forward` or `back`, unless a `pjax:before-preparation` listener sets `event.direction` to a custom string, which you can then target in CSS:
 
 ```js
 document.addEventListener("pjax:before-preparation", (event) => {
@@ -189,7 +189,7 @@ document.addEventListener("pjax:before-preparation", (event) => {
 ```
 
 ```css
-html[data-pjax-transition="up"]::view-transition-old(root) {
+html[data-pjax-direction="up"]::view-transition-old(root) {
   animation: slide-up-out 200ms both;
 }
 ```
