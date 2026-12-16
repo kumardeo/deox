@@ -1,7 +1,7 @@
 // DOM attribute names
 
 /** Set on `<html>` during a navigation: `forward`, `back` or a custom direction. */
-export const DIRECTION_ATTR = 'data-pjax-transition';
+export const DIRECTION_ATTR = 'data-pjax-direction';
 /** Set on `<html>` during a fallback animation: `old` or `new`. */
 export const FALLBACK_ATTR = 'data-pjax-fallback';
 /** Keeps an element across navigations, matched by its value. */
