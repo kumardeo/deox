@@ -1,5 +1,11 @@
 # pjax-navigate
 
+## 0.0.7
+
+### Patch Changes
+
+- [#70](https://github.com/kumardeo/deox/pull/70) [`47aa6fc`](https://github.com/kumardeo/deox/commit/47aa6fc8a93d745175a3346f7a77dc60b9a8e4ef) Thanks [@kumardeo](https://github.com/kumardeo)! - Rename the `data-pjax-transition` attribute on `<html>` to `data-pjax-direction`, since it holds the navigation's direction (`forward`, `back` or a custom one). Update CSS that selects `html[data-pjax-transition=...]`, and regenerate CSS made with an older `transitionCSS()`.
+
 ## 0.0.6
 
 ### Patch Changes
